@@ -103,6 +103,7 @@ def tools() -> list[Tool]:
                  "path": {"type": "string", "description": "Binary to decompile (defaults to the loaded analysis)."},
                  "decompiler": {"type": "string", "enum": ["pdg", "pdc", "ida", "ghidra"],
                                 "description": "Force a backend (default: pdg then pdc; 'ida' = Hex-Rays; 'ghidra' = standalone Ghidra headless, needs GHIDRA_HOME)."},
+                 "analysis_timeout": {"type": "integer", "description": "Seconds allowed for the heavy ida/ghidra backends (default 300)."},
              }, "required": ["address"]}),
         Tool(name="core_triage",
              description="Triage an ELF process CORE DUMP (a crashed userspace process), the gap Volatility (`memory`, whole-OS images) doesn't cover. Parses PT_LOAD ranges, the NT_FILE module mappings and the NT_PRSTATUS registers per thread; shows the crashing thread's registers and which module the faulting `rip` and the stack return address fall in (crash→module correlation), and lets you resolve any address to module+offset (resolve_addr), search process memory for bytes (search_hex), or dump a region (dump). This is the backbone of a backdoored-library post-mortem — correlate the crash to the implicated module, then find the attacker payload resident in memory (pair with find_aes_keys over a dumped region). x86-64 decodes registers; other arches still get maps + read/search.",

@@ -58,7 +58,10 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
             return mcpstate.error(f"Path not found: {rel_path}")
         pattern = arguments.get("pattern")
         if pattern:
-            files = sorted(target.rglob(pattern))
+            # rglob follows "..", so drop any hit that resolves outside the tree.
+            root = sources_dir.resolve()
+            files = sorted(f for f in target.rglob(pattern)
+                           if f.resolve().is_relative_to(root))
         elif target.is_dir():
             files = sorted(target.iterdir())
         else:

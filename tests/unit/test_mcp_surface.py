@@ -50,6 +50,13 @@ EXPECTED_TOOLS = {
     "emulate_function",
     "detect_gpu",
     "patch",
+    # exploit / malware / multi-binary / sibling-bridge tools
+    "checksec", "got_plt", "rop_gadgets", "vuln_scan", "fuzz_input", "crash_analyze",
+    "appcall", "heap_analyze", "leak_finder", "extract_iocs", "extract_c2_config",
+    "extract_dotnet_config", "resolve_api_hashes", "shellcode_triage", "generate_yara",
+    "detect_sideload", "unwrap_chain", "batch_analyze", "py_extract", "extract_container",
+    "get_imports", "get_sections", "diff_functions", "switch_binary", "list_binaries",
+    "centurion_run",
 }
 
 

@@ -18,6 +18,7 @@ Phases
 """
 from __future__ import annotations
 
+import dataclasses
 import logging
 from pathlib import Path
 
@@ -194,6 +195,7 @@ async def analyze_elf(
             "pac": header.pac,
             "bti": header.bti,
             "section_count": len(header.sections),
+            "sections": [dataclasses.asdict(s) for s in header.sections],
             "has_symbols": header.has_symbols,
             "is_stripped": header.is_stripped,
             "export_count": len(header.exports),

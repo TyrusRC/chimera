@@ -144,6 +144,15 @@ argv and let the solver invert the constraints); when a check is a straight
   run locally.
 - **Context hygiene = token savings.** Page every list. Offload heavy reads to
   a subagent. Don't re-read a file you just wrote. Keep only conclusions.
+  A reply over ~100 KB comes back as `{"truncated": true, "full_reply": <file>}`
+  — grep that file for what you need instead of reading it whole.
+- **Turn budget.** Write the question list first; spend ~2–4 tool calls per
+  question; stop once every asked item has evidence. A turn that doesn't move
+  a question toward evidence is a dead end — prune it.
+- **Seen / inferred / unknown.** Tag every claim in a finding as *seen* (tool
+  output, address, bytes), *inferred* (your reasoning over seen facts), or
+  *unknown*. Record open unknowns with `add_note` so a later session resumes
+  them; before declaring done, re-check each unknown is resolved or stated.
 
 ## Recipe: control-flow-flattened / MBA / computed-goto VM
 

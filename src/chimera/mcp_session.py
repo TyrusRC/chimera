@@ -11,8 +11,10 @@ reference and later writes would not be seen by anyone else.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import os
 
 from mcp.types import TextContent
 
@@ -31,8 +33,12 @@ current_model = None
 #: All loaded models keyed by full sha256 (multi-binary support).
 _models: dict = {}
 
-#: What the last analysis actually ran: backends used, paths, options.
+#: What the active binary's analysis ran: backends used, paths, options.
 analysis_config: dict = {}
+
+#: analysis_config per loaded model, keyed by full sha256, so switch_model can
+#: restore the right one (path-preferring tools read analysis_config["path"]).
+_configs: dict = {}
 
 
 def get_engine() -> ChimeraEngine:
@@ -42,19 +48,21 @@ def get_engine() -> ChimeraEngine:
     return engine
 
 
-def add_model(model) -> None:
-    """Register a model and make it the active target."""
-    global current_model
+def add_model(model, config: dict | None = None) -> None:
+    """Register a model (and its analysis config) and make it the active target."""
+    global current_model, analysis_config
     sha = model.binary.sha256
     _models[sha] = model
+    _configs[sha] = config or {}
     current_model = model
+    analysis_config = _configs[sha]
     logger.info("model added: %s (%s), %d total",
                 model.binary.path.name, sha[:12], len(_models))
 
 
 def switch_model(sha_prefix: str):
     """Switch the active target by sha256 prefix (>=8 chars). Returns the model or raises ValueError."""
-    global current_model
+    global current_model, analysis_config
     if len(sha_prefix) < 8:
         raise ValueError("sha256 prefix must be at least 8 characters")
     matches = [(sha, m) for sha, m in _models.items() if sha.startswith(sha_prefix)]
@@ -62,7 +70,8 @@ def switch_model(sha_prefix: str):
         raise ValueError(f"no loaded binary matches prefix {sha_prefix!r}")
     if len(matches) > 1:
         raise ValueError(f"ambiguous prefix {sha_prefix!r} — matches {len(matches)} binaries")
-    current_model = matches[0][1]
+    sha, current_model = matches[0]
+    analysis_config = _configs.get(sha, {})
     return current_model
 
 
@@ -87,8 +96,27 @@ def list_models() -> list[dict]:
     return result
 
 
+#: Replies larger than this are spilled to a file instead of flooding the agent's
+#: context (MCP clients otherwise truncate blindly mid-JSON).
+MAX_REPLY_BYTES = int(os.environ.get("CHIMERA_MCP_MAX_REPLY_BYTES", "100000"))
+_PREVIEW_CHARS = 4000
+
+
 def json_reply(data) -> list[TextContent]:
-    return [TextContent(type="text", text=json.dumps(data, indent=2))]
+    text = json.dumps(data, indent=2)
+    if len(text) > MAX_REPLY_BYTES:
+        spill_dir = get_engine().config.project_dir / "replies"
+        spill_dir.mkdir(parents=True, exist_ok=True)
+        spill = spill_dir / f"{hashlib.sha256(text.encode()).hexdigest()[:16]}.json"
+        spill.write_text(text)
+        text = json.dumps({
+            "truncated": True,
+            "bytes": len(text),
+            "full_reply": str(spill),
+            "hint": "Reply too large for context: read/grep full_reply, or page with offset/limit or a filter.",
+            "preview": text[:_PREVIEW_CHARS],
+        }, indent=2)
+    return [TextContent(type="text", text=text)]
 
 
 def error(msg: str) -> list[TextContent]:

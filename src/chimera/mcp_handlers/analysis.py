@@ -27,7 +27,7 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
         try:
             from mantis import audit as _mantis_audit
         except Exception:
-            return mcpstate.error("mantis not installed \u2014 pip install mantis-sast (chimera[sast])")
+            return mcpstate.error("mantis not installed \u2014 pip install 'chimera[sast]' (from github.com/TyrusRC/mantis)")
         try:
             import inspect
             # Pass only kwargs the installed mantis.audit accepts, so this works
@@ -52,45 +52,39 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
         try:
             from centurion.registry import default_registry
         except Exception:
-            return mcpstate.error("centurion not installed \u2014 pip install centurion")
+            return mcpstate.error("centurion not installed \u2014 pip install 'chimera[mobile]' (from github.com/TyrusRC/centurion)")
         return mcpstate.json_reply([s.to_dict() for s in default_registry().doctor()])
 
     if name == "centurion_run":
         try:
-            from centurion.mcp.server import mcp as _cent_mcp
+            import centurion.mcp.server as _cs
         except Exception:
-            return mcpstate.error("centurion not installed \u2014 pip install centurion")
+            return mcpstate.error("centurion not installed \u2014 pip install 'chimera[mobile]' (from github.com/TyrusRC/centurion)")
         command = arguments["command"]
         target = arguments.get("target", "default")
         extra = arguments.get("args") or {}
-        # Centurion's MCP server registers tools as plain functions on its FastMCP
-        # instance.  Look up the function by name and call it directly.
-        tool_fn = getattr(_cent_mcp, "_tool_manager", None)
-        # FastMCP stores tools in _tool_manager.tools dict keyed by name.
-        if tool_fn is None:
-            # Fallback: import the function directly from the server module.
-            try:
-                import centurion.mcp.server as _cs
-                fn = getattr(_cs, command, None)
-                if fn is None:
-                    return mcpstate.error(f"centurion has no tool named '{command}'")
-                # Build kwargs: most centurion tools take 'target' as a param.
-                import inspect
-                params = inspect.signature(fn).parameters
-                kwargs = {}
-                if "target" in params:
-                    kwargs["target"] = target
-                kwargs.update({k: v for k, v in extra.items() if k in params})
-                result = fn(**kwargs)
-                # result is dict/list/str \u2014 serialise it.
-                if hasattr(result, "to_dict"):
-                    result = result.to_dict()
-                elif isinstance(result, list) and result and hasattr(result[0], "to_dict"):
-                    result = [r.to_dict() if hasattr(r, "to_dict") else r for r in result]
-                return mcpstate.json_reply(result)
-            except Exception as exc:
-                return mcpstate.error(f"centurion {command} failed: {exc}")
-        return mcpstate.error("centurion tool dispatch not available")
+        # Centurion's MCP server module exposes each tool as a plain function;
+        # call it directly rather than going through FastMCP's async manager.
+        try:
+            fn = getattr(_cs, command, None)
+            if fn is None:
+                return mcpstate.error(f"centurion has no tool named '{command}'")
+            # Build kwargs: most centurion tools take 'target' as a param.
+            import inspect
+            params = inspect.signature(fn).parameters
+            kwargs = {}
+            if "target" in params:
+                kwargs["target"] = target
+            kwargs.update({k: v for k, v in extra.items() if k in params})
+            result = fn(**kwargs)
+            # result is dict/list/str \u2014 serialise it.
+            if hasattr(result, "to_dict"):
+                result = result.to_dict()
+            elif isinstance(result, list) and result and hasattr(result[0], "to_dict"):
+                result = [r.to_dict() if hasattr(r, "to_dict") else r for r in result]
+            return mcpstate.json_reply(result)
+        except Exception as exc:
+            return mcpstate.error(f"centurion {command} failed: {exc}")
 
     if name == "rust_decompile":
         from chimera.adapters.oxidizer_adapter import OxidizerAdapter
@@ -211,11 +205,10 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
         mapping_file = arguments.get("mapping_file")
         engine.config.mapping_file = Path(mapping_file) if mapping_file else None
         model = await engine.analyze(path)
-        mcpstate.add_model(model)
-        mcpstate.analysis_config = {
+        mcpstate.add_model(model, {
             "path": str(Path(path).resolve()),
             "backends_used": [a.name() for a in engine.registry.all_available()],
-        }
+        })
         return mcpstate.json_reply({
             "status": "ok",
             "platform": model.binary.platform.value,
@@ -313,8 +306,8 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
             try:
                 rx = _re.compile(pattern, _re.IGNORECASE)
                 all_imports = [i for i in all_imports if rx.search(i.name)]
-            except _re.error:
-                pass
+            except _re.error as exc:
+                return mcpstate.error(f"invalid filter regex {pattern!r}: {exc}")
         page = all_imports[offset:offset + limit]
         return mcpstate.json_reply({
             "total": len(all_imports), "offset": offset, "limit": limit,
@@ -519,8 +512,8 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
             from chimera.exploit.anti_analysis import detect_anti_analysis as _aa
             import_names = [i.name for i in mcpstate.current_model.imports]
             anti_analysis = _aa(strings, imports=import_names or None)
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 - report, don't fake "nothing found"
+            anti_analysis = {"error": str(exc)}
 
         # Enhanced packer detection (section entropy, overlay, protector names).
         # Folded from the former standalone detect_packer exploit tool.
@@ -528,8 +521,8 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
         try:
             from chimera.exploit.packer_detect import detect_packer as _pd
             packer_detail = _pd(str(mcpstate.current_model.binary.path))
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 - report, don't fake "nothing found"
+            packer_detail = {"error": str(exc)}
 
         return mcpstate.json_reply({
             "root_detection": profile.has_root_detection,
@@ -553,6 +546,10 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
             "timing_checks": anti_analysis.get("timing_checks", []),
             "debug_tool_detection": anti_analysis.get("debug_tool_detection", []),
             "hardware_checks": anti_analysis.get("hardware_checks", []),
+            # A failed sub-check must not read as "nothing detected".
+            "check_errors": {k: d["error"] for k, d in
+                             (("anti_analysis", anti_analysis), ("packer", packer_detail))
+                             if "error" in d} or None,
         })
 
     # ── detect_sdks ─────────────────────────────────────────────────────

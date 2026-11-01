@@ -8,7 +8,7 @@ from mcp.types import Tool
 def tools() -> list[Tool]:
     return [
         Tool(name="mantis_audit",
-             description="Run the mantis SAST auditor over a source or decompiled tree — the RE->SAST bridge for chimera: point it at recovered source (jadx/apktool output, Ghidra/Hex-Rays C, a carved frontend) to statically find vulns. mantis runs OpenGrep plus a multi-engine layer (bandit/gosec/njsscan/eslint-security/checkov + trivy/grype) that is ON by default when the engines are installed, and returns finding dicts (rule_id, severity, path, lines, message, verdict). SAST-only by default (no LLM/provider needed); `llm=true` adds mantis's LLM triage. `decompiled=true` (default) detects the stack from source extensions when there's no build file — the usual chimera case. `packs`/`mode` pick rule packs; `engines` narrows or disables the layer (csv of engine names, 'auto'/'all', or 'none'); `engines_offline` skips the network SCA engines (trivy/grype). Needs the mantis-sast package (pip install mantis-sast).",
+             description="Run the mantis SAST auditor over a source or decompiled tree — the RE->SAST bridge for chimera: point it at recovered source (jadx/apktool output, Ghidra/Hex-Rays C, a carved frontend) to statically find vulns. mantis runs OpenGrep plus a multi-engine layer (bandit/gosec/njsscan/eslint-security/checkov + trivy/grype) that is ON by default when the engines are installed, and returns finding dicts (rule_id, severity, path, lines, message, verdict). SAST-only by default (no LLM/provider needed); `llm=true` adds mantis's LLM triage. `decompiled=true` (default) detects the stack from source extensions when there's no build file — the usual chimera case. `packs`/`mode` pick rule packs; `engines` narrows or disables the layer (csv of engine names, 'auto'/'all', or 'none'); `engines_offline` skips the network SCA engines (trivy/grype). Needs the mantis-sast package (chimera[sast] extra, from github.com/TyrusRC/mantis).",
              inputSchema={"type": "object", "properties": {
                  "path": {"type": "string", "description": "Source or decompiled tree to audit."},
                  "mode": {"type": "string", "description": "mantis mode/rule-pack selector (quick|deep|secrets|iac|mobile|web|native|...); mutually exclusive with packs."},
@@ -22,7 +22,7 @@ def tools() -> list[Tool]:
              }, "required": ["path"]}),
 
         Tool(name="centurion_tools",
-             description="List the centurion mobile QA + pentest toolkit's wrapped tools and whether each is installed — makes centurion's toolbox visible to the agent inside chimera. centurion wraps the OWASP MASTG tool set (Android/iOS: adb, jadx, apktool, apksigner, apkid, apkleaks, frida, objection, class-dump, otool, ldid, ...) + generic (opengrep, gitleaks, radare2, mitmproxy). Returns each tool's name, platform, category, installed status, version, and install hint for the missing ones — so the agent can plan a mobile engagement. Needs the centurion package (pip install centurion).",
+             description="List the centurion mobile QA + pentest toolkit's wrapped tools and whether each is installed — makes centurion's toolbox visible to the agent inside chimera. centurion wraps the OWASP MASTG tool set (Android/iOS: adb, jadx, apktool, apksigner, apkid, apkleaks, frida, objection, class-dump, otool, ldid, ...) + generic (opengrep, gitleaks, radare2, mitmproxy). Returns each tool's name, platform, category, installed status, version, and install hint for the missing ones — so the agent can plan a mobile engagement. Needs the centurion package (pip install 'chimera[mobile]' (from github.com/TyrusRC/centurion)).",
              inputSchema={"type": "object", "properties": {}}),
 
         Tool(name="centurion_run",
@@ -35,7 +35,7 @@ def tools() -> list[Tool]:
                  "secrets_scan (gitleaks on code), ssl_unpin (Frida SSL pinning bypass), "
                  "proxy_start/proxy_flows (mitmproxy traffic capture), app_pull (pull APK from device), "
                  "recon_strings/recon_radare2 (binary recon), ios_static_ipa (iOS analysis). "
-                 "Needs centurion installed (pip install centurion)."
+                 "Needs centurion installed (pip install 'chimera[mobile]' (from github.com/TyrusRC/centurion))."
              ),
              inputSchema={"type": "object", "properties": {
                  "command": {"type": "string", "description": (

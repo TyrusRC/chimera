@@ -54,15 +54,34 @@ absent.
 ```bash
 git clone https://github.com/TyrusRC/chimera.git
 cd chimera
-scripts/setup.sh          # full install: venv + all pip deps + apt tools + sibling projects
-scripts/setup.sh --check  # dry-run: show what's installed and what's missing
-scripts/setup.sh --yes    # non-interactive: install everything including apt packages
+scripts/setup.sh           # full install: venv + all pip deps + apt tools + sibling projects
+scripts/setup.sh --update  # update: git-pull chimera + siblings, then reinstall/upgrade everything
+scripts/setup.sh --check   # dry-run: show what's installed and what's missing
+scripts/setup.sh --yes     # non-interactive: never prompt (apt skipped if sudo needs a password)
 ```
 
 The setup script installs the full toolkit by default: RE (radare2, jadx, gdb),
 exploit (pwntools, ropper, frida, keystone), malware analysis (yara, capa, floss),
-and sibling projects (mantis SAST, centurion mobile) when found alongside chimera.
-Use `--minimal` for just the venv + core Python deps.
+and the sibling projects [mantis](https://github.com/TyrusRC/mantis) (SAST) and
+[centurion](https://github.com/TyrusRC/centurion) (mobile). Siblings live next to
+chimera (`../mantis`, `../centurion`): setup clones them if missing and installs
+them editable, so a `git pull` in a sibling takes effect immediately. Use
+`--minimal` for just the venv + core Python deps.
+
+**Updating.** Re-run `scripts/setup.sh --update`. It fast-forwards chimera and
+each sibling (`git pull --ff-only`; local commits or uncommitted work are never
+overwritten, a diverged checkout is reported, not merged), then upgrades the
+Python, apt and npm tools. To update just one sibling, `git -C ../mantis pull`
+is enough (it's editable); re-run setup only when its dependencies changed.
+
+**If setup seems stuck.** Each step prints its elapsed time, and the full output
+goes to `.setup.log`; run `tail -f .setup.log` in another terminal to watch it.
+`angr` legitimately takes minutes to build. A failed step is listed at the end
+rather than aborting the run, and re-running is safe.
+
+> The siblings are not on PyPI. The `centurion` package on PyPI is unrelated, and
+> `mantis-sast` is unregistered. Install them via setup.sh or the git-pinned
+> extras (`pip install 'chimera[sast,mobile]'`), never `pip install centurion`.
 
 ```bash
 chimera doctor          # external-tool + environment health check, with install hints
@@ -114,6 +133,11 @@ drive the whole pipeline. Register it with `chimera install`.
 | devices | 7 | adb connect, packages, logcat, proxy, pull |
 | vm | 7 | QEMU VM lifecycle (snapshot, revert, start, stop, exec) |
 | skills | 2 | list + get chimera workflow skills |
+
+Environment knobs: `CHIMERA_MCP_MAX_REPLY_BYTES` (default 100000). A larger
+reply is saved under `chimera_project/replies/` and returned as a preview plus
+the file path. `CHIMERA_MCP_FAMILIES` (csv, e.g. `query,solving`) advertises
+only those tool families, plus `session` and `skills`.
 
 12 workflow skills ship with chimera: `re-workflow`, `exploit-workflow`,
 `malware-triage`, `desktop-re`, `mobile-re`, `dynamic-analysis`, `crypto-re`,

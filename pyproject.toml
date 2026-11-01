@@ -19,17 +19,21 @@ dependencies = [
     "yara-python>=4.5",
     "pefile>=2024.8.26",
     "pyelftools>=0.31",
-    # Sibling mobile QA + pentest toolkit, wrapped natively (centurion_tools);
-    # lightweight (typer/rich/mcp). The MCP tool import-guards it regardless.
-    "centurion>=0.1",
 ]
 
 [project.optional-dependencies]
 # Sibling SAST auditor wrapped by the mantis_audit tool (RE output -> SAST).
 # LLM-heavy (litellm + providers), so opt-in; the tool degrades to an install
 # hint without it.
+# Sibling projects are NOT on PyPI: "centurion" there is an unrelated package and
+# "mantis-sast" is unregistered (squattable), so both are pinned to their repos.
 sast = [
-    "mantis-sast>=0.1",
+    "mantis-sast @ git+https://github.com/TyrusRC/mantis",
+]
+# Sibling mobile QA + pentest toolkit, wrapped natively (centurion_tools); the
+# MCP tools import-guard it.
+mobile = [
+    "centurion @ git+https://github.com/TyrusRC/centurion",
 ]
 # capa is heavyweight (vivisect, smda, networkx) and the pinned subdeps
 # can clash with other tooling; install it separately when you want capa
@@ -155,3 +159,7 @@ select = ["F"]
 # redefinition; they are not part of the src correctness sweep. Real bugs
 # (undefined names, etc.) are still enforced here.
 "tests/**" = ["F401", "F811", "F841"]
+
+# The sibling extras (sast/mobile) are git-pinned direct references.
+[tool.hatch.metadata]
+allow-direct-references = true

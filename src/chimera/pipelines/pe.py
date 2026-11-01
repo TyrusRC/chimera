@@ -19,6 +19,7 @@ Phases
 """
 from __future__ import annotations
 
+import dataclasses
 import logging
 from pathlib import Path
 
@@ -168,7 +169,9 @@ async def analyze_pe(
             "entry_point": hex(header.entry_point),
             "image_base": hex(header.image_base),
             "section_count": len(header.sections),
+            "sections": [dataclasses.asdict(s) for s in header.sections],
             "import_count": len(header.imports),
+            "imports": header.imports,
             "export_count": len(header.exports),
         })
         logger.info("PE header: %d imports, %d sections, dotnet=%s",

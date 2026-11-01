@@ -41,3 +41,6 @@ web/src/**/*.js
 # Wine oracle run artifacts (run_under_wine / sandbox drives) — local only
 wine*.out
 wineprefix/
+
+# setup.sh run log
+.setup.log

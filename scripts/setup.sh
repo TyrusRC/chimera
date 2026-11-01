@@ -1,32 +1,42 @@
 #!/usr/bin/env bash
-# Set up chimera with ALL dependencies — the full RE + exploit + malware toolkit.
+# Install or update chimera with ALL dependencies — the full RE + exploit + malware toolkit.
 # Idempotent — safe to re-run.
 #
 # Usage:
-#   scripts/setup.sh              # install everything (sudo required for apt)
+#   scripts/setup.sh              # install everything (sudo for apt; asks for a password on a TTY)
+#   scripts/setup.sh --update     # git-pull chimera + sibling projects, then reinstall/upgrade all
+#   scripts/setup.sh --yes        # non-interactive: never prompt (apt is skipped if sudo needs a password)
 #   scripts/setup.sh --check      # dry-run: report what's installed/missing
 #   scripts/setup.sh --minimal    # venv + chimera[dev] only, no extras
 #   scripts/setup.sh --docker     # Docker mode (build image + postgres)
 #
-# Installs ALL dependencies by default — no optional tools, no prompts:
-#   1. Create .venv, install chimera[dev]
-#   2. Install all pip packages (pwntools, frida, capa, floss, angr, ...)
-#   3. Install sibling projects (mantis, centurion) if found
-#   4. Install apt packages (radare2, jadx, gdb, qemu-user, nodejs)
-#   5. Install npm tools (webcrack, prettier)
-#   6. Print dependency status
+# Steps: 1 venv + chimera[dev]  2 pip tools  3 sibling projects (clone/pull + editable
+# install)  4 apt packages  5 npm tools  6 status. Full output goes to .setup.log;
+# a failed step is reported at the end instead of aborting the rest.
 
 set -euo pipefail
+
+# Everything lives in main(): bash parses a function whole before running it, so
+# `--update` can git-pull a new copy of this very file mid-run safely.
+main() {
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 MODE="full"
+UPDATE=0
+YES=0
+# Sibling projects chimera wraps (mantis_audit, centurion_*). Add a name here to
+# have setup clone/update/install another TyrusRC sibling.
+SIBLINGS=(mantis centurion)
+GH="https://github.com/TyrusRC"
 
 for arg in "$@"; do
     case "$arg" in
         --docker)  MODE="docker" ;;
         --minimal) MODE="minimal" ;;
         --check)   MODE="check" ;;
+        --update)  UPDATE=1 ;;
+        --yes|-y)  YES=1 ;;
         -h|--help)
             sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
@@ -38,11 +48,16 @@ for arg in "$@"; do
     esac
 done
 
+# Never block on a hidden prompt.
+export GIT_TERMINAL_PROMPT=0 PIP_NO_INPUT=1 DEBIAN_FRONTEND=noninteractive
+LOG="$ROOT/.setup.log"
+FAILED=()
+
 check_cmd() { command -v "$1" &>/dev/null; }
 
 VENV_PY="python3"
 [ -f "$ROOT/.venv/bin/python3" ] && VENV_PY="$ROOT/.venv/bin/python3"
-check_py() { $VENV_PY -c "import $1" &>/dev/null 2>&1; }
+check_py() { $VENV_PY -c "import $1" &>/dev/null; }
 
 status() {
     if [ "$2" = "1" ]; then
@@ -50,6 +65,28 @@ status() {
     else
         printf "  ✗ %-25s MISSING\n" "$1"
     fi
+}
+
+# step "label" cmd...  — run with output to $LOG, show elapsed time, record failure.
+step() {
+    local label="$1"; shift
+    local t0=$SECONDS
+    printf "  → %-40s" "$label"
+    echo "### $label: $*" >>"$LOG"
+    if "$@" >>"$LOG" 2>&1; then
+        printf "ok (%ss)\n" $((SECONDS - t0))
+    else
+        printf "FAILED (%ss) — see %s\n" $((SECONDS - t0)) "$LOG"
+        FAILED+=("$label")
+    fi
+}
+
+# Fast-forward a git checkout; never touches local commits or uncommitted work.
+git_update() {
+    local dir="$1"
+    git -C "$dir" rev-parse --abbrev-ref '@{u}' &>/dev/null || {
+        echo "  (no upstream branch in $dir — not pulling)"; return 0; }
+    git -C "$dir" pull --ff-only
 }
 
 # ── Docker mode ──────────────────────────────────────────────────────
@@ -108,65 +145,113 @@ if [[ "$MODE" == "check" ]]; then
     exit 0
 fi
 
+: >"$LOG"
+echo "Logging full output to $LOG"
+
+# ── Step 0: update chimera itself ────────────────────────────────────
+if (( UPDATE )); then
+    echo "=== Step 0: Update chimera ==="
+    step "git pull chimera" git_update "$ROOT"
+fi
+
 # ── Step 1: venv + chimera[dev] ──────────────────────────────────────
 echo "=== Step 1: Python environment ==="
+UPGRADE=""
+(( UPDATE )) && UPGRADE="--upgrade"
 if check_cmd uv; then
-    [[ -d .venv ]] || uv venv --python 3.12
-    uv pip install -q -e ".[dev]"
-    PIP="uv pip install --quiet"
-    echo "  chimera[dev] installed via uv"
+    [[ -d .venv ]] || step "create venv (uv)" uv venv --python 3.12
+    PIP="uv pip install $UPGRADE"
 else
-    PY=python3
-    check_cmd "$PY" || { echo "ERROR: python3 not found." >&2; exit 1; }
-    [[ -d .venv ]] || "$PY" -m venv .venv
-    .venv/bin/pip install -q --upgrade pip
-    .venv/bin/pip install -q -e ".[dev]"
-    PIP=".venv/bin/pip install --quiet"
-    echo "  chimera[dev] installed via pip"
+    check_cmd python3 || { echo "ERROR: python3 not found." >&2; exit 1; }
+    [[ -d .venv ]] || step "create venv" python3 -m venv .venv
+    step "upgrade pip" .venv/bin/pip install --upgrade pip
+    PIP=".venv/bin/pip install $UPGRADE"
 fi
-# Refresh venv python path for checks
+# chimera[dev] is the one step everything else needs — stop if it fails.
+step "chimera[dev]" $PIP -e ".[dev]"
+[[ " ${FAILED[*]} " == *" chimera[dev] "* ]] && { tail -20 "$LOG"; exit 1; }
 VENV_PY="$ROOT/.venv/bin/python3"
 
-[[ "$MODE" == "minimal" ]] && { echo "Done (minimal)."; print_status; exit 0; }
+if [[ "$MODE" == "minimal" ]]; then
+    echo "Done (minimal)."; print_status; exit 0
+fi
 
-# ── Step 2: pip extras (always, no prompt) ───────────────────────────
+# ── Step 2: pip tools ────────────────────────────────────────────────
 echo "=== Step 2: Python packages ==="
-$PIP pwntools ROPgadget ropper 2>/dev/null || true
-echo "  exploit tools"
-$PIP yara-python 2>/dev/null || true
-$PIP flare-capa flare-floss 2>/dev/null || true
-echo "  malware tools"
-$PIP frida-tools unicorn capstone keystone-engine 2>/dev/null || true
-echo "  dynamic tools"
-$PIP angr 2>/dev/null || true
-echo "  symbolic execution"
+step "exploit (pwntools, ROPgadget, ropper)" $PIP pwntools ROPgadget ropper
+step "yara-python" $PIP yara-python
+step "malware (capa, floss)" $PIP flare-capa flare-floss
+step "dynamic (frida, unicorn, capstone, ks)" $PIP frida-tools unicorn capstone keystone-engine
+echo "  (angr builds native wheels — this one can take several minutes)"
+step "angr" $PIP angr
 
 # ── Step 3: sibling projects ─────────────────────────────────────────
 echo "=== Step 3: Sibling projects ==="
-for sibling in mantis centurion; do
+for sibling in "${SIBLINGS[@]}"; do
     DIR="$ROOT/../$sibling"
-    if [ -d "$DIR" ]; then
-        $PIP -e "$DIR" 2>/dev/null || true
-        echo "  $sibling (editable from $DIR)"
+    if [[ ! -d "$DIR" ]]; then
+        step "clone $sibling" git clone "$GH/$sibling.git" "$DIR"
+    elif (( UPDATE )); then
+        step "git pull $sibling" git_update "$DIR"
     fi
+    # Editable: later `git pull`s apply without reinstall; re-running this step
+    # picks up new dependencies.
+    [[ -d "$DIR" ]] && step "install $sibling (editable)" $PIP -e "$DIR"
 done
 
-# ── Step 4: apt packages (needs sudo) ────────────────────────────────
+# ── Step 4: apt packages ─────────────────────────────────────────────
 echo "=== Step 4: System packages ==="
-if check_cmd apt-get; then
-    sudo apt-get update -qq
-    sudo apt-get install -y radare2 jadx upx-ucl gdb qemu-user qemu-user-static nodejs npm 2>/dev/null || true
-    echo "  apt packages installed"
+APT_PKGS=(radare2 jadx upx-ucl gdb qemu-user qemu-user-static nodejs npm)
+if ! check_cmd apt-get; then
+    echo "  apt-get not found — install manually: ${APT_PKGS[*]}"
+else
+    SUDO=()
+    if (( EUID != 0 )); then
+        if sudo -n true 2>/dev/null; then
+            SUDO=(sudo -n)
+        elif (( ! YES )) && [[ -t 0 ]]; then
+            sudo -v && SUDO=(sudo -n)   # prompt once, visibly, up front
+        fi
+    fi
+    if (( EUID != 0 )) && (( ${#SUDO[@]} == 0 )); then
+        echo "  skipped: sudo needs a password and this run is non-interactive. Run:"
+        echo "    sudo apt-get install -y ${APT_PKGS[*]}"
+        FAILED+=("apt packages (skipped)")
+    else
+        # Wait up to 2 min for another apt/dpkg holding the lock instead of failing.
+        APT=("${SUDO[@]}" apt-get -o DPkg::Lock::Timeout=120 -y)
+        step "apt-get update" "${APT[@]}" update -qq
+        # One package per call so a missing one (e.g. jadx on older Debian) can't block the rest.
+        for p in "${APT_PKGS[@]}"; do
+            step "apt $p" "${APT[@]}" install "$p"
+        done
+    fi
 fi
 
 # ── Step 5: npm tools ────────────────────────────────────────────────
 echo "=== Step 5: npm tools ==="
 if check_cmd npm; then
-    npm install -g webcrack prettier 2>/dev/null && echo "  webcrack + prettier" || true
+    NPM_ARGS=(-g --no-fund --no-audit)
+    # A root-owned global prefix would need sudo; use ~/.local instead.
+    if [[ ! -w "$(npm prefix -g)" ]]; then
+        NPM_ARGS+=(--prefix "$HOME/.local")
+        echo "  global npm prefix not writable — installing to ~/.local (ensure ~/.local/bin is on PATH)"
+    fi
+    step "webcrack + prettier" npm install "${NPM_ARGS[@]}" webcrack@latest prettier@latest
+else
+    echo "  npm not found — skipped"
 fi
 
 # ── Done ─────────────────────────────────────────────────────────────
 echo ""
 print_status
+if (( ${#FAILED[@]} )); then
+    echo "Steps that did not complete (details in $LOG):"
+    printf "  - %s\n" "${FAILED[@]}"
+    echo "Re-run scripts/setup.sh after fixing — it is idempotent."
+fi
 echo "Activate: source .venv/bin/activate"
 echo "Verify:   chimera doctor"
+}
+
+main "$@"

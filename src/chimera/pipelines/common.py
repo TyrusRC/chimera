@@ -565,8 +565,15 @@ def _rehydrate_from_cache(model, cache, sha256: str, *, language: str, layer: st
     Cold-path populates the model only from r2 output; jadx/ghidra go to cache-only.
     So rehydration reads each r2_<lib> entry and replays the same add_* calls.
     """
-    from chimera.model.function import FunctionInfo
+    from chimera.model.function import FunctionInfo, ImportEntry
     from chimera.pipelines.android import _valid_r2_string
+
+    # Imports come from the header parse, not r2, so replay them from there.
+    for lib in (cache.get_json(sha256, "elf_header") or {}).get("needed", []):
+        model.add_import(ImportEntry(dll="", name=lib))
+    for d in (cache.get_json(sha256, "pe_header") or {}).get("imports", []):
+        model.add_import(ImportEntry(dll=d.get("dll", ""), name=d.get("name", ""),
+                                     address=d.get("address"), ordinal=d.get("ordinal")))
 
     keys = cache.list_keys(sha256)
     for name in keys:
