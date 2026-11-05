@@ -61,6 +61,29 @@ def tools() -> list[Tool]:
                  "path": {"type": "string",
                           "description": "Binary to open; omit to use the loaded analysis."},
              }, "required": ["address"]}),
+        Tool(name="recover_struct",
+             description=(
+                 "Recover a struct's field layout from how a function dereferences a "
+                 "pointer argument — lift scattered `*(int*)(a1 + 8)` accesses into a "
+                 "struct {+0; +8: uint32_t; ...}. The type-recovery chimera lacked "
+                 "(Ghidra's auto-struct needs Ghidra; this uses r2). Tracks the pointer "
+                 "through -O0 spill/reload, so accesses off a reloaded register are "
+                 "still attributed. `function` is an r2 symbol or VA; the struct pointer "
+                 "is arg_index (x86-64 SysV; default 0=rdi) unless pointer_reg overrides. "
+                 "Returns ordered fields (offset, width, read/written) + a C rendering. "
+                 "x86-64 only; single-function, intra-procedural (no nested/union/array "
+                 "inference). Needs radare2."
+             ),
+             inputSchema={"type": "object", "properties": {
+                 "function": {"type": "string",
+                              "description": "Function holding the accesses (r2 symbol or VA)."},
+                 "arg_index": {"type": "integer", "default": 0,
+                               "description": "Which argument is the struct pointer (0=rdi,1=rsi,...)."},
+                 "pointer_reg": {"type": "string",
+                                 "description": "Override: the register holding the struct pointer (e.g. 'rdi')."},
+                 "path": {"type": "string",
+                          "description": "Binary to open; omit to use the loaded analysis."},
+             }, "required": ["function"]}),
         Tool(name="get_manifest",
              description="Get the decoded AndroidManifest.xml content (Android only). Useful for reviewing permissions, components, intent-filters.",
              inputSchema={"type": "object", "properties": {}}),

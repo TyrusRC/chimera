@@ -26,7 +26,7 @@ def _call(name, args=None):
 # Pinned deliberately: adding a tool should be a conscious update here.
 EXPECTED_TOOLS = {
     "analyze", "status", "get_functions", "get_function", "get_strings",
-    "get_callgraph", "get_xrefs", "get_manifest", "get_manifest_findings", "get_info",
+    "get_callgraph", "get_xrefs", "recover_struct", "get_manifest", "get_manifest_findings", "get_info",
     "get_disassembly", "detect_protections", "detect_framework",
     "detect_protocols", "detect_sdks", "get_bypass_scripts",
     "get_dynamic_hooks", "list_skills", "get_skill", "polyglot_scan", "macho_codesign", "zip_legacy",

@@ -262,6 +262,26 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
             return mcpstate.error(result.get("error", "get_xrefs failed"))
         return mcpstate.json_reply(result)
 
+    # ── recover_struct (infer a struct layout from a function's ptr accesses) ─
+    if name == "recover_struct":
+        from chimera.struct_recover import recover_struct
+        function = arguments.get("function")
+        if not function:
+            return mcpstate.error("recover_struct needs function=<symbol or VA>.")
+        target = arguments.get("path")
+        if not target and mcpstate.require_model():
+            target = mcpstate.analysis_config.get("path") or str(mcpstate.current_model.binary.path)
+        if not target or not Path(target).exists():
+            return mcpstate.error("recover_struct needs path=<binary> (or a loaded analysis).")
+        result = recover_struct(
+            target, str(function),
+            arg_index=int(arguments.get("arg_index", 0)),
+            pointer_reg=arguments.get("pointer_reg"),
+        )
+        if not result.get("ok"):
+            return mcpstate.error(result.get("error", "recover_struct failed"))
+        return mcpstate.json_reply(result)
+
     # ── core_triage (ELF process core dump: maps/regs/addr→module/search) ──
     if name == "core_triage":
         from chimera.parsers.coredump import CoreDump

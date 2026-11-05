@@ -115,7 +115,7 @@ chimera patch target.exe --nop 0x401000    # byte/asm patching (dry-run by defau
 
 Run `chimera --help` for the full command set.
 
-## MCP (139 tools)
+## MCP (140 tools)
 
 Chimera exposes an MCP server so an agent (Claude Code or any MCP client) can
 drive the whole pipeline. Register it with `chimera install`.
@@ -123,7 +123,7 @@ drive the whole pipeline. Register it with `chimera install`.
 | Module | Tools | Purpose |
 |--------|-------|---------|
 | session | 5 | analyze, status, multi-binary session |
-| query | 18 | functions, strings, imports, sections, callgraph, xrefs, disasm, diff |
+| query | 19 | functions, strings, imports, sections, callgraph, xrefs, disasm, diff, struct recovery |
 | detection | 13 | protections, framework, SDKs, protocols, capa, FLOSS, YARA |
 | annotate | 7 | rename, comment, type, classify, note, batch |
 | exploit | 19 | checksec, GOT/PLT, ROP, vuln scan, fuzzer, crash, AppCall, heap, Sigma/Suricata authoring |
