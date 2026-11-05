@@ -44,3 +44,10 @@ wineprefix/
 
 # setup.sh run log
 .setup.log
+
+# graphify knowledge-graph build output — regenerable, local only
+graphify-out/
+
+# unblob writes its run log to the CWD (fw_extract runs it from the output dir,
+# but guard against a stray one landing in the tree)
+unblob.log
