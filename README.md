@@ -127,7 +127,7 @@ drive the whole pipeline. Register it with `chimera install`.
 | detection | 13 | protections, framework, SDKs, protocols, capa, FLOSS, YARA |
 | annotate | 7 | rename, comment, type, classify, note, batch |
 | exploit | 19 | checksec, GOT/PLT, ROP, vuln scan, fuzzer, crash, AppCall, heap, Sigma/Suricata authoring |
-| solving | 24 | decompile, symexec, emulate, patch, crypto, RSA attacks, PRNG, MBA, cfg, pathfind |
+| solving | 24 | decompile, symexec, emulate, patch, crypto, RSA attacks, PRNG, MBA, cfg, pathfind, pcap (HTTP + JA3/JA4) |
 | unpacking | 15 | PyInstaller, Docker, Node, Tauri, Flutter, .NET, WASM, firmware (UEFI + unblob), PE auto-unpack |
 | dynamic | 12 | AFL++, dotnet-trace, emulate, Qiling OS-emulation, Wine, sandbox, breakpoints, QEMU |
 | external | 3 | mantis SAST, centurion mobile (list + run) |
