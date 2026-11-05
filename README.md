@@ -20,13 +20,14 @@ compatible model can drive the pipeline.
   firmware: triage → decompile → annotate → patch → export.
 - **Desktop / native RE** — r2 and Ghidra decompilers, a FLIRT-style
   library-function matcher, persistent renames/comments/types, byte-level
-  patching with anti-debug recipes, UPX auto-unpack, packer detection, and a gdb
-  symbol bridge.
+  patching with anti-debug recipes, UPX + generic PE auto-unpack (unipacker),
+  packer detection, and a gdb symbol bridge.
 - **Mobile RE** — APK/IPA pipeline, manifest/NSC hardening findings, protection
   detection (root/jailbreak/Frida/debugger/packer), Frida instrumentation, and
   Flutter (B(l)utter) / React Native (Hermes) extraction.
-- **Solving primitives** — symbolic execution (angr), emulation (unicorn), CFG
-  deflattening, dispatch-table recovery, crypto/RSA/AES helpers, YARA solving.
+- **Solving primitives** — symbolic execution (angr), emulation (unicorn raw +
+  Qiling OS/API-level), CFG deflattening, dispatch-table recovery,
+  crypto/RSA/AES helpers, YARA solving.
 - **Binary exploitation** — `checksec`, GOT/PLT extraction, ROP gadget finder
   (14 presets), vulnerability pattern detection (18 patterns), mutation fuzzer,
   crash analysis with De Bruijn offsets, GDB-based AppCall, heap analysis.
@@ -35,7 +36,8 @@ compatible model can drive the pipeline.
   (DJB2/CRC32/ROR13), shellcode triage, YARA rule generation, anti-analysis
   detection, multi-layer script deobfuscation, packer detection, DLL sideload
   detection.
-- **Memory & firmware** — Volatility memory triage, UEFI firmware carving, ELF
+- **Memory & firmware** — Volatility memory triage, firmware carving (UEFI
+  volumes + general router/IoT/embedded-Linux images via unblob), ELF
   core-dump triage, Docker/OCI container extraction.
 - **Sibling tools** — [mantis](https://github.com/TyrusRC/mantis) SAST
   integration (RE→SAST bridge with native C/C++ rules),
@@ -113,7 +115,7 @@ chimera patch target.exe --nop 0x401000    # byte/asm patching (dry-run by defau
 
 Run `chimera --help` for the full command set.
 
-## MCP (133 tools)
+## MCP (139 tools)
 
 Chimera exposes an MCP server so an agent (Claude Code or any MCP client) can
 drive the whole pipeline. Register it with `chimera install`.
@@ -121,13 +123,13 @@ drive the whole pipeline. Register it with `chimera install`.
 | Module | Tools | Purpose |
 |--------|-------|---------|
 | session | 5 | analyze, status, multi-binary session |
-| query | 17 | functions, strings, imports, sections, callgraph, disasm, diff |
+| query | 18 | functions, strings, imports, sections, callgraph, xrefs, disasm, diff |
 | detection | 13 | protections, framework, SDKs, protocols, capa, FLOSS, YARA |
 | annotate | 7 | rename, comment, type, classify, note, batch |
-| exploit | 18 | checksec, GOT/PLT, ROP, vuln scan, fuzzer, crash, AppCall, heap |
-| solving | 22 | decompile, symexec, emulate, patch, crypto, cfg, pathfind |
-| unpacking | 14 | PyInstaller, Docker, Node, Tauri, Flutter, .NET, WASM, firmware |
-| dynamic | 11 | AFL++, dotnet-trace, emulate, Wine, sandbox, breakpoints, QEMU |
+| exploit | 19 | checksec, GOT/PLT, ROP, vuln scan, fuzzer, crash, AppCall, heap, Sigma/Suricata authoring |
+| solving | 24 | decompile, symexec, emulate, patch, crypto, RSA attacks, PRNG, MBA, cfg, pathfind |
+| unpacking | 15 | PyInstaller, Docker, Node, Tauri, Flutter, .NET, WASM, firmware (UEFI + unblob), PE auto-unpack |
+| dynamic | 12 | AFL++, dotnet-trace, emulate, Qiling OS-emulation, Wine, sandbox, breakpoints, QEMU |
 | external | 3 | mantis SAST, centurion mobile (list + run) |
 | frida | 7 | spawn, attach, exec, load script, messages |
 | devices | 7 | adb connect, packages, logcat, proxy, pull |

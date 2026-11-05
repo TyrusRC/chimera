@@ -77,6 +77,7 @@ from chimera.cli import (  # noqa: F401  — import for decorator side effects
     pyextract_cmd,
     pyunwrap_cmd,
     tauriextract_cmd,
+    prng_cmd,
     qemuboot_cmd,
     reflutter_cmd,
     report_cmd,

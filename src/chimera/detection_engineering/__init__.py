@@ -1,4 +1,5 @@
 """Detection-engineering tooling — turn analysis output into rules.
 
-Currently exposes the YARA rule author. Sigma authoring may follow.
+Exposes the YARA rule author plus Sigma/Suricata authoring from IOCs
+(``rule_author``).
 """

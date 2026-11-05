@@ -239,7 +239,7 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
 
         from chimera.dynamic.pcap_extract import (
             PcapError, conversations, extract_http_bodies, follow_tcp_stream,
-            list_http, tshark_available,
+            list_http, tls_fingerprints, tshark_available,
         )
         path = arguments.get("path")
         if not path or not _P(path).exists():
@@ -260,7 +260,9 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
                                             "hex": data[:8192].hex()})
             if action == "conversations":
                 return mcpstate.json_reply({"conversations": conversations(path)})
-            return mcpstate.error(f"unknown action {action!r} (http|follow|conversations)")
+            if action == "tls":
+                return mcpstate.json_reply({"tls_fingerprints": tls_fingerprints(path)})
+            return mcpstate.error(f"unknown action {action!r} (http|follow|conversations|tls)")
         except PcapError as exc:
             return mcpstate.error(str(exc))
 
@@ -347,6 +349,32 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
         # hex-encode register ints for a clean JSON payload
         for h in result.get("hits", []):
             h["registers"] = {k: hex(v) for k, v in h.get("registers", {}).items()}
+        return mcpstate.json_reply(result)
+
+    if name == "qiling_run":
+        from chimera.dynamic.qiling_emulate import qiling_available, qiling_run
+
+        if not qiling_available():
+            return mcpstate.error("qiling not installed — pip install qiling")
+        code_hex = arguments.get("code")
+        code = None
+        if code_hex:
+            try:
+                code = bytes.fromhex(code_hex[2:] if code_hex.startswith("0x") else code_hex)
+            except ValueError:
+                return mcpstate.error("code= must be a hex string of the shellcode bytes")
+        result = qiling_run(
+            path=arguments.get("path"),
+            code=code,
+            rootfs=arguments.get("rootfs"),
+            argv=arguments.get("args"),
+            archtype=arguments.get("archtype"),
+            ostype=arguments.get("ostype"),
+            env=arguments.get("env"),
+            timeout=int(arguments.get("timeout", 20)),
+            stop_at=arguments.get("stop_at"),
+            reads=arguments.get("reads"),
+        )
         return mcpstate.json_reply(result)
 
     if name == "x64dbg":

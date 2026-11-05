@@ -20,23 +20,42 @@ from chimera.cli._root import main
 @click.option("--base", type=click.Choice(["hex", "dec", "b64"]), default="hex",
               show_default=True, help="How bare (no-0x) numeric inputs are read.")
 @click.option("--factor", is_flag=True, help="Try Fermat factorization of N (close primes).")
+@click.option("--wiener", is_flag=True, help="Force the Wiener small-d attack (also auto on large e).")
+@click.option("--e2", default=None, help="Common-modulus: second exponent (coprime to e).")
+@click.option("--c2", default=None, help="Common-modulus: ciphertext under e2.")
+@click.option("--pair", "pairs", multiple=True, metavar="N:C",
+              help="Håstad broadcast: a recipient 'N:C' pair (repeatable); e is the shared exponent.")
 @click.option("--json", "as_json", is_flag=True, help="Emit the full result as JSON.")
 def rsa_solve(n: str, c: str, e: str, d: str | None, p: str | None, q: str | None,
-              base: str, factor: bool, as_json: bool):
+              base: str, factor: bool, wiener: bool, e2: str | None, c2: str | None,
+              pairs: tuple[str, ...], as_json: bool):
     """Recover an RSA plaintext.
 
     With only N/e/c it computes m = c^e mod N — which returns the plaintext when
     the encryptor "encrypted" with the private exponent (a classic bug), or
-    verifies a signature. With d, or p and q, it decrypts properly.
+    verifies a signature. With d, or p and q, it decrypts properly. Also does
+    Wiener (--wiener), common-modulus (--e2/--c2), and Håstad broadcast
+    (repeat --pair N:C for each recipient).
     """
     from chimera.rsatool import RsaError, parse_int, rsa_recover
+
+    moduli = ciphertexts = None
+    if pairs:
+        try:
+            split = [pr.split(":", 1) for pr in pairs]
+            moduli = [parse_int(a, base=base) for a, _ in split]
+            ciphertexts = [parse_int(b, base=base) for _, b in split]
+        except (ValueError, RsaError) as exc:
+            raise click.ClickException(f"--pair must be 'N:C': {exc}")
 
     try:
         r = rsa_recover(
             n=parse_int(n, base=base), c=parse_int(c, base=base),
             e=parse_int(e, base=base), d=parse_int(d, base=base),
             p=parse_int(p, base=base), q=parse_int(q, base=base),
-            factor=factor)
+            factor=factor, wiener=wiener,
+            e2=parse_int(e2, base=base), c2=parse_int(c2, base=base),
+            moduli=moduli, ciphertexts=ciphertexts)
     except RsaError as exc:
         raise click.ClickException(str(exc))
 

@@ -26,7 +26,7 @@ def _call(name, args=None):
 # Pinned deliberately: adding a tool should be a conscious update here.
 EXPECTED_TOOLS = {
     "analyze", "status", "get_functions", "get_function", "get_strings",
-    "get_callgraph", "get_manifest", "get_manifest_findings", "get_info",
+    "get_callgraph", "get_xrefs", "get_manifest", "get_manifest_findings", "get_info",
     "get_disassembly", "detect_protections", "detect_framework",
     "detect_protocols", "detect_sdks", "get_bypass_scripts",
     "get_dynamic_hooks", "list_skills", "get_skill", "polyglot_scan", "macho_codesign", "zip_legacy",
@@ -38,12 +38,12 @@ EXPECTED_TOOLS = {
     "frida_detach", "frida_exec", "frida_load_script", "frida_messages",
     "get_logcat", "setup_proxy", "clear_proxy", "get_config",
     "start_fuzz", "fuzz_status", "dotnet_trace", "py_unwrap", "pdf_tour",
-    "evm_tour", "js_deobf", "node_extract", "tauri_extract", "wasm_decompile", "wasm_oracle", "dotnet_extract", "fw_extract", "find_dispatch_tables", "recover_cfg", "pathfind", "run_under_wine",
+    "evm_tour", "js_deobf", "node_extract", "tauri_extract", "wasm_decompile", "wasm_oracle", "dotnet_extract", "fw_extract", "pe_unpack", "find_dispatch_tables", "recover_cfg", "pathfind", "run_under_wine",
     "flutter_extract", "flutter_patch", "hermes_decompile", "rust_decompile", "sourcemap", "vmp_devirt",
     "mantis_audit", "centurion_tools",
-    "rsa_recover",
+    "rsa_recover", "crack_prng", "simplify_mba",
     "symexec", "recover_cmp_string", "recover_data_bytes", "decrypt_blob", "crypto_triage", "decompile", "yara_scan", "yara_solve", "core_triage", "detect_capabilities", "deobfuscate_strings",
-    "find_aes_keys", "run_with_breakpoints", "run_sandboxed", "hdl_sim", "eth_fetch", "qemu_boot",
+    "find_aes_keys", "run_with_breakpoints", "run_sandboxed", "qiling_run", "hdl_sim", "eth_fetch", "qemu_boot",
     "x64dbg", "native_oracle", "pcap_extract",
     "rename_function", "set_comment", "set_function_type",
     "set_classification", "add_note", "list_annotations", "batch_annotate",
@@ -53,7 +53,7 @@ EXPECTED_TOOLS = {
     # exploit / malware / multi-binary / sibling-bridge tools
     "checksec", "got_plt", "rop_gadgets", "vuln_scan", "fuzz_input", "crash_analyze",
     "appcall", "heap_analyze", "leak_finder", "extract_iocs", "extract_c2_config",
-    "extract_dotnet_config", "resolve_api_hashes", "shellcode_triage", "generate_yara",
+    "extract_dotnet_config", "resolve_api_hashes", "shellcode_triage", "generate_yara", "author_detections",
     "detect_sideload", "unwrap_chain", "batch_analyze", "py_extract", "extract_container",
     "get_imports", "get_sections", "diff_functions", "switch_binary", "list_binaries",
     "centurion_run",

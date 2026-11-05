@@ -190,13 +190,32 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
         return mcpstate.json_reply(payload)
 
     if name == "fw_extract":
-        from chimera.unpacking.uefi import carve_firmware, uefi_available
+        from chimera.unpacking.uefi import carve_firmware, is_uefi_firmware, uefi_available
         path = arguments["path"]
         if not Path(path).exists():
             return mcpstate.error(f"file not found: {path}")
-        if not uefi_available():
-            return mcpstate.error('uefi_firmware not installed — pip install "chimera[firmware]"')
-        result = carve_firmware(path, extract_dir=arguments.get("extract_dir"))
+        head = Path(path).read_bytes()[:0x40000]
+        if is_uefi_firmware(head):
+            if not uefi_available():
+                return mcpstate.error('uefi_firmware not installed — pip install "chimera[firmware]"')
+            result = carve_firmware(path, extract_dir=arguments.get("extract_dir"))
+            return mcpstate.json_reply(result)
+        # Not a UEFI volume → router/IoT/embedded-Linux firmware: carve with unblob.
+        from chimera.unpacking.firmware import extract_firmware, unblob_available
+        if not unblob_available():
+            return mcpstate.error("not a UEFI image and unblob not installed — pip install unblob")
+        result = extract_firmware(path, out_dir=arguments.get("extract_dir"))
+        return mcpstate.json_reply(result)
+
+    if name == "pe_unpack":
+        from chimera.unpacking.auto_unpack import auto_unpack, unipacker_available
+        path = arguments["path"]
+        if not Path(path).exists():
+            return mcpstate.error(f"file not found: {path}")
+        if not unipacker_available():
+            return mcpstate.error("unipacker not installed — pip install unipacker")
+        result = auto_unpack(path, arguments.get("out_path"),
+                             timeout=int(arguments.get("timeout", 120)))
         return mcpstate.json_reply(result)
 
     if name == "node_extract":

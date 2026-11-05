@@ -44,6 +44,23 @@ def tools() -> list[Tool]:
                  "max_nodes": {"type": "integer", "default": 200,
                                "description": "Cap on nodes returned; response sets truncated=true if hit."},
              }, "required": ["address"]}),
+        Tool(name="get_xrefs",
+             description=(
+                 "Cross-references to or from an address — the standard RE pivot "
+                 "(\"who references this string/key/function?\"). direction='to' "
+                 "(default) finds references TO the address; 'from' finds references "
+                 "made FROM it. Each hit gives from/to VA, ref type (CALL/DATA/…) and "
+                 "the opcode. Operates on the loaded binary (analyze first) or an "
+                 "explicit path=. Needs radare2."
+             ),
+             inputSchema={"type": "object", "properties": {
+                 "address": {"type": "string",
+                             "description": "Target VA (e.g. 0x401000) or a symbol r2 resolves."},
+                 "direction": {"type": "string", "enum": ["to", "from"], "default": "to",
+                               "description": "'to' = who references the address; 'from' = what it references."},
+                 "path": {"type": "string",
+                          "description": "Binary to open; omit to use the loaded analysis."},
+             }, "required": ["address"]}),
         Tool(name="get_manifest",
              description="Get the decoded AndroidManifest.xml content (Android only). Useful for reviewing permissions, components, intent-filters.",
              inputSchema={"type": "object", "properties": {}}),

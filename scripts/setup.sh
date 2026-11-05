@@ -182,6 +182,15 @@ step "exploit (pwntools, ROPgadget, ropper)" $PIP pwntools ROPgadget ropper
 step "yara-python" $PIP yara-python
 step "malware (capa, floss)" $PIP flare-capa flare-floss
 step "dynamic (frida, unicorn, capstone, ks)" $PIP frida-tools unicorn capstone keystone-engine
+# Firmware (unblob), OS-level emulation (qiling), generic PE unpacking (unipacker).
+# unipacker pulls `unicorn-unipacker`, a unicorn fork sharing the `unicorn` import
+# name; reassert the real unicorn>=2.0.1 AFTER it (last write wins) so qiling keeps
+# working. Both qiling and unipacker run fine against unicorn 2.x.
+step "firmware/emulation/unpack (unblob, qiling, unipacker)" $PIP unblob qiling unipacker
+# --force-reinstall --no-deps: the fork and real unicorn share the `unicorn/`
+# dir, so pip can report unicorn "already satisfied" while the fork's 1.x files
+# are still on disk; force a rewrite of the real files without touching deps.
+step "reassert unicorn 2.x (override unipacker's fork)" $PIP --force-reinstall --no-deps 'unicorn>=2.0.1'
 echo "  (angr builds native wheels — this one can take several minutes)"
 step "angr" $PIP angr
 

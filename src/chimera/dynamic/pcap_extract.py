@@ -110,3 +110,46 @@ def follow_tcp_stream(path: str, stream: int, direction: str = "both") -> bytes:
 def conversations(path: str) -> str:
     """The tshark TCP conversation table (who talked to whom, byte counts)."""
     return _run(["-r", path, "-q", "-z", "conv,tcp"])
+
+
+# tshark emits these per TLS ClientHello; order matches the -e list below.
+_TLS_FIELDS = (
+    "ip.src", "ipv6.src", "ip.dst", "ipv6.dst", "tcp.stream",
+    "tls.handshake.extensions_server_name",
+    "tls.handshake.ja3", "tls.handshake.ja3_full",
+    "tls.handshake.ja4", "tls.handshake.ja4_r",
+)
+
+
+def tls_fingerprints(path: str) -> list[dict]:
+    """JA3/JA4 client fingerprints for every TLS ClientHello in the capture.
+
+    JA3/JA4 fingerprint the TLS client stack (cipher/extension/curve ordering),
+    so the same malware family/implant keeps its fingerprint across C2 hosts and
+    changing IPs/domains — the pivot `conversations`/`http` can't give. tshark
+    (>=3.x for ja3, >=4.6 for ja4) computes both; this surfaces them with the
+    SNI and endpoints per handshake. `ja3` is the MD5 of `ja3_full`.
+    """
+    out = _run([
+        "-r", path, "-Y", "tls.handshake.type==1", "-T", "fields",
+        "-E", "separator=\t", "-E", "occurrence=f",
+        *sum(( ["-e", f] for f in _TLS_FIELDS ), []),
+    ])
+    rows: list[dict] = []
+    for line in out.splitlines():
+        if not line.strip():
+            continue
+        cols = line.split("\t")
+        cols += [""] * (len(_TLS_FIELDS) - len(cols))
+        (src4, src6, dst4, dst6, stream, sni, ja3, ja3_full, ja4, ja4_r) = cols[:10]
+        rows.append({
+            "src": src4 or src6,
+            "dst": dst4 or dst6,
+            "tcp_stream": int(stream) if stream.isdigit() else None,
+            "sni": sni or None,
+            "ja3": ja3 or None,
+            "ja3_full": ja3_full or None,
+            "ja4": ja4 or None,
+            "ja4_r": ja4_r or None,
+        })
+    return rows

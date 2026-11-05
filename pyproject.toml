@@ -111,11 +111,37 @@ patch = [
 solve = [
     "z3-solver>=4.12",
 ]
-# UEFI firmware carving for `chimera fw-extract` / MCP fw_extract — parse
-# firmware volumes and extract the FFS PE/TE modules (bootkit/implant triage).
-# Optional; without it the tool degrades to a clear "not installed" result.
+# Firmware carving for `chimera fw-extract` / MCP fw_extract. uefi-firmware
+# handles UEFI/BIOS/SPI-flash volumes (FFS PE/TE modules — bootkit/implant
+# triage); unblob handles everything else (router/IoT/embedded-Linux images:
+# squashfs/jffs2/ubi/cramfs roots under gzip/lzma/xz/lz4 + vendor headers,
+# ~100 formats, recursive). fw_extract auto-routes between them. unblob also
+# needs its external extractors (7z, unar, sasquatch, …) on PATH to carve every
+# format. Optional; without each, that path degrades to a clear "not installed".
 firmware = [
     "uefi-firmware>=1.11",
+    "unblob>=25.0",
+]
+# OS/API-level emulation for MCP qiling_run — syscalls, a rootfs filesystem and
+# Windows-API shims under the emulator, the layer raw-unicorn emulate_function
+# can't reach (PEB-resolving shellcode, syscall-driven transforms, unpacking
+# stubs). Qiling needs unicorn>=2.0.1 (satisfied by the `emulate` extra).
+# Optional; without it the tool reports "not installed".
+osemu = [
+    "qiling>=1.4",
+    "unicorn>=2.0.1",
+]
+# Generic PE auto-unpacking for MCP pe_unpack — emulate a packed 32-bit x86 PE's
+# stub to its OEP and dump a rebuilt PE (ASPack/FSG/MEW/MPRESS/PEtite/UPX/…).
+# NOTE: unipacker pulls `unicorn-unipacker==1.0.3b7`, a unicorn FORK that installs
+# into the SAME `unicorn` import namespace and would clobber the real unicorn
+# (breaking qiling, which needs >=2.0.1). unipacker runs fine against unicorn>=2.x,
+# so install the real unicorn LAST (setup.sh reasserts `unicorn>=2.0.1` after this
+# extra) and the fork is overridden. Optional; without it pe_unpack reports
+# "not installed".
+unpack = [
+    "unipacker>=1.0.3",
+    "unicorn>=2.0.1",
 ]
 dev = [
     "pytest>=8.0",
