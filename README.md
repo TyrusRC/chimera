@@ -78,6 +78,12 @@ is enough (it's editable); re-run setup only when its dependencies changed.
 
 **If setup seems stuck.** Each step prints its elapsed time, and the full output
 goes to `.setup.log`; run `tail -f .setup.log` in another terminal to watch it.
+
+**If `webcrack + prettier` fails.** The JS tools need a Linux Node >= 18. On WSL a
+Windows `node`/`npm` under `/mnt/` can shadow the Linux one (setup ignores those
+PATH entries), and the distro `nodejs` package may be too old; install a newer one
+(NodeSource or nvm) and re-run `scripts/setup.sh`. If it falls back to `~/.local`,
+add `~/.local/bin` to your `PATH`.
 `angr` legitimately takes minutes to build. A failed step is listed at the end
 rather than aborting the run, and re-running is safe.
 

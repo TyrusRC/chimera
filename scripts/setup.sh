@@ -239,16 +239,37 @@ fi
 
 # ── Step 5: npm tools ────────────────────────────────────────────────
 echo "=== Step 5: npm tools ==="
-if check_cmd npm; then
+NODE_MIN_MAJOR=18   # webcrack / current prettier need Node >= 18
+
+# On WSL a Windows node/npm under /mnt/ can shadow the Linux one and fail on
+# UNC paths or permissions; drop those PATH entries for this step.
+PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v '^/mnt/' | paste -sd: -)"
+export PATH
+
+node_major() { node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; }
+
+if ! check_cmd npm || ! check_cmd node; then
+    echo "  node/npm not found (Linux build) — skipped"
+    FAILED+=("webcrack + prettier (node/npm missing)")
+elif (( $(node_major) < NODE_MIN_MAJOR )); then
+    echo "  Node $(node -v) is too old (need >= ${NODE_MIN_MAJOR}); the distro package is outdated. Install a newer one, then re-run:"
+    echo "    curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash - && sudo apt-get install -y nodejs"
+    echo "    (or use nvm: https://github.com/nvm-sh/nvm)"
+    FAILED+=("webcrack + prettier (Node < ${NODE_MIN_MAJOR})")
+else
     NPM_ARGS=(-g --no-fund --no-audit)
     # A root-owned global prefix would need sudo; use ~/.local instead.
     if [[ ! -w "$(npm prefix -g)" ]]; then
         NPM_ARGS+=(--prefix "$HOME/.local")
+        export PATH="$HOME/.local/bin:$PATH"
         echo "  global npm prefix not writable — installing to ~/.local (ensure ~/.local/bin is on PATH)"
     fi
+    # npm >= 12 blocks dependency install scripts unless allowed; webcrack needs
+    # isolated-vm's native build.
+    if npm install --help 2>/dev/null | grep -q -- '--allow-scripts'; then
+        NPM_ARGS+=(--allow-scripts=isolated-vm)
+    fi
     step "webcrack + prettier" npm install "${NPM_ARGS[@]}" webcrack@latest prettier@latest
-else
-    echo "  npm not found — skipped"
 fi
 
 # ── Done ─────────────────────────────────────────────────────────────
