@@ -245,27 +245,29 @@ class Radare2Adapter(BackendAdapter):
         return {"imports": imports if isinstance(imports, list) else []}
 
     def _xrefs(self, r2, options: dict) -> dict:
-        """Get cross-references to/from an address."""
+        """Get cross-references to/from an address.
+
+        Auto-escalates analysis depth: aa → aaa → aaaa.  The deepest
+        pass resolves GP-relative GOT loads on MIPS PIC, indirect calls
+        via PLT stubs on ARM/AArch64, and ILT thunks on MSVC PE.
+        """
         addr = options.get("address")
         if not addr:
             return {"ok": False, "error": "address required"}
         direction = options.get("direction", "to")
-        r2.cmd("aa")
-        if direction == "from":
-            raw = _cmd_json(r2, f"axfj @ {addr}")
-        else:
-            raw = _cmd_json(r2, f"axtj @ {addr}")
-        refs = raw if isinstance(raw, list) else []
-        if not refs:
-            r2.cmd("aaa")
-            if direction == "from":
-                raw = _cmd_json(r2, f"axfj @ {addr}")
-            else:
-                raw = _cmd_json(r2, f"axtj @ {addr}")
+        cmd = f"axfj @ {addr}" if direction == "from" else f"axtj @ {addr}"
+
+        for depth in ("aa", "aaa", "aaaa"):
+            r2.cmd(depth)
+            raw = _cmd_json(r2, cmd)
             refs = raw if isinstance(raw, list) else []
+            if refs:
+                break
+
         return {
             "ok": True, "address": str(addr), "direction": direction,
             "count": len(refs),
+            "analysis_depth": depth,
             "xrefs": [
                 {"from": hex(x.get("from", 0)), "to": hex(x.get("addr", 0)),
                  "type": x.get("type", ""), "opcode": x.get("opcode", "")}
