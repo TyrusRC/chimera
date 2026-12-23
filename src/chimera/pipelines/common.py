@@ -568,9 +568,21 @@ def _rehydrate_from_cache(model, cache, sha256: str, *, language: str, layer: st
     from chimera.model.function import FunctionInfo, ImportEntry
     from chimera.pipelines.android import _valid_r2_string
 
-    # Imports come from the header parse, not r2, so replay them from there.
+    # Imports: DT_NEEDED libs from header + function-level imports from r2.
     for lib in (cache.get_json(sha256, "elf_header") or {}).get("needed", []):
         model.add_import(ImportEntry(dll="", name=lib))
+    for key in cache.list_keys(sha256):
+        if not key.startswith("r2_"):
+            continue
+        for imp in (cache.get_json(sha256, key) or {}).get("imports", []):
+            imp_name = imp.get("name") or imp.get("realname", "")
+            if imp_name:
+                model.add_import(ImportEntry(
+                    dll=imp.get("libname", ""),
+                    name=imp_name,
+                    address=hex(imp["plt"]) if imp.get("plt") else None,
+                    ordinal=imp.get("ordinal"),
+                ))
     for d in (cache.get_json(sha256, "pe_header") or {}).get("imports", []):
         model.add_import(ImportEntry(dll=d.get("dll", ""), name=d.get("name", ""),
                                      address=d.get("address"), ordinal=d.get("ordinal")))

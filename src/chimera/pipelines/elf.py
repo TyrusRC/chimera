@@ -241,11 +241,21 @@ async def analyze_elf(
                     layer="native",
                     source_backend="radare2",
                 ))
+            for imp in triage.get("imports", []):
+                imp_name = imp.get("name") or imp.get("realname", "")
+                if imp_name:
+                    model.add_import(ImportEntry(
+                        dll=imp.get("libname", ""),
+                        name=imp_name,
+                        address=hex(imp["plt"]) if imp.get("plt") else None,
+                        ordinal=imp.get("ordinal"),
+                    ))
             cache.put_json(sha, f"r2_{elf_path.name}", triage)
             logger.info(
-                "r2: %d functions, %d strings",
+                "r2: %d functions, %d strings, %d imports",
                 len(triage.get("functions", [])),
                 len(triage.get("strings", [])),
+                len(triage.get("imports", [])),
             )
             # Stripped ELFs list ~nothing in the symbol table; escalate to r2's
             # analysis pass to actually recover functions. A stripped PIE is a

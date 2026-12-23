@@ -256,6 +256,13 @@ class Radare2Adapter(BackendAdapter):
         else:
             raw = _cmd_json(r2, f"axtj @ {addr}")
         refs = raw if isinstance(raw, list) else []
+        if not refs:
+            r2.cmd("aaa")
+            if direction == "from":
+                raw = _cmd_json(r2, f"axfj @ {addr}")
+            else:
+                raw = _cmd_json(r2, f"axtj @ {addr}")
+            refs = raw if isinstance(raw, list) else []
         return {
             "ok": True, "address": str(addr), "direction": direction,
             "count": len(refs),

@@ -53,6 +53,63 @@ def _classify(path: Path) -> str:
         return path.suffix or "data"
 
 
+def _deepen_ubi(extract_root: Path, ubi_files: list[dict]) -> bool:
+    """Try to extract UBI/UBIFS images that unblob left behind.
+
+    Chain: ubireader_extract_images → binwalk -e on each extracted UBIFS volume.
+    Returns True if any new files were recovered.
+    """
+    import logging
+    log = logging.getLogger(__name__)
+    before = sum(1 for _ in extract_root.rglob("*") if _.is_file())
+
+    for entry in ubi_files:
+        ubi_path = extract_root / entry["path"]
+        if not ubi_path.is_file():
+            continue
+
+        out_dir = ubi_path.with_suffix(".ubi_extracted")
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        if entry["path"].endswith(".ubi"):
+            ubi_images_bin = shutil.which("ubireader_extract_images")
+            if ubi_images_bin:
+                try:
+                    subprocess.run(
+                        [ubi_images_bin, "-o", str(out_dir), str(ubi_path)],
+                        capture_output=True, text=True, timeout=120,
+                    )
+                except Exception as exc:
+                    log.debug("ubireader_extract_images failed: %s", exc)
+                    continue
+                for ubifs in out_dir.rglob("*.ubifs"):
+                    _extract_ubifs_with_binwalk(ubifs)
+            else:
+                _extract_ubifs_with_binwalk(ubi_path)
+        elif entry["path"].endswith(".ubifs"):
+            _extract_ubifs_with_binwalk(ubi_path)
+
+    after = sum(1 for _ in extract_root.rglob("*") if _.is_file())
+    if after > before:
+        log.info("UBI deepening recovered %d additional files", after - before)
+        return True
+    return False
+
+
+def _extract_ubifs_with_binwalk(ubifs_path: Path) -> None:
+    """Extract a UBIFS image using binwalk -e (squashfs, cramfs, etc.)."""
+    binwalk_bin = shutil.which("binwalk")
+    if not binwalk_bin:
+        return
+    try:
+        subprocess.run(
+            [binwalk_bin, "-e", "--directory", str(ubifs_path.parent), str(ubifs_path)],
+            capture_output=True, text=True, timeout=300,
+        )
+    except Exception:
+        pass
+
+
 def extract_firmware(
     path: str, out_dir: str | None = None, *, timeout: int = 600
 ) -> dict:
@@ -101,8 +158,30 @@ def extract_firmware(
                 {"path": str(f.relative_to(extract_root)), "size": size, "type": _classify(f)}
             )
 
+    # If unblob left UBI/UBIFS images unextracted (ubi_reader wasn't installed
+    # at the time), try to deepen: ubi_reader → binwalk as a fallback chain.
+    ubi_files = [f for f in files if f["path"].endswith((".ubi", ".ubifs"))]
+    squashfs_found = any("squashfs-root" in f["path"] for f in files)
+    if ubi_files and not squashfs_found:
+        deepened = _deepen_ubi(extract_root, ubi_files)
+        if deepened:
+            files.clear()
+            total = 0
+            for f in sorted(extract_root.rglob("*")):
+                if not f.is_file():
+                    continue
+                total += 1
+                if len(files) < _MAX_LISTED:
+                    try:
+                        size = f.stat().st_size
+                    except OSError:
+                        size = -1
+                    files.append(
+                        {"path": str(f.relative_to(extract_root)), "size": size,
+                         "type": _classify(f)}
+                    )
+
     if total == 0:
-        # unblob ran but carved nothing recognisable — report its own diagnosis.
         msg = (proc.stderr or proc.stdout or "").strip().splitlines()
         return {
             "ok": False,
@@ -111,10 +190,56 @@ def extract_firmware(
             "unblob_tail": msg[-5:],
         }
 
+    key_bins = _find_key_binaries(extract_root)
+
     return {
         "ok": True,
         "extract_root": str(extract_root),
         "file_count": total,
         "truncated": total > len(files),
+        "key_binaries": key_bins,
         "files": files,
     }
+
+
+def _find_key_binaries(root: Path) -> list[dict]:
+    """Surface the most security-relevant ELF binaries in an extracted firmware.
+
+    Looks for web servers, CGI handlers, network daemons — the primary attack
+    surface on a router/IoT device.
+    """
+    _INTERESTING = {
+        "httpd", "lighttpd", "uhttpd", "mini_httpd", "goahead", "boa",
+        "net-cgi", "setup.cgi", "rc", "ssk",
+        "upnpd", "miniupnpd", "smbd", "nmbd", "ftpd", "telnetd",
+        "dnsmasq", "dnrd", "pppd", "openvpn", "dropbear", "sshd",
+        "soap_agent", "soap_servd", "cfmd", "consoled",
+    }
+    results = []
+    for f in root.rglob("*"):
+        if not f.is_file():
+            continue
+        name_lower = f.name.lower()
+        in_bin_dir = any(p in f.parts for p in ("bin", "sbin", "usr", "cgi-bin"))
+        is_interesting = name_lower in _INTERESTING or name_lower.endswith(".cgi")
+        try:
+            head = f.read_bytes()[:4]
+        except OSError:
+            continue
+        is_elf = head == b"\x7fELF"
+        if is_elf and (is_interesting or in_bin_dir):
+            try:
+                size = f.stat().st_size
+            except OSError:
+                size = -1
+            priority = 0 if is_interesting else 1
+            results.append({
+                "path": str(f),
+                "name": f.name,
+                "size": size,
+                "priority": priority,
+            })
+    results.sort(key=lambda x: (x["priority"], -x["size"]))
+    for r in results:
+        del r["priority"]
+    return results[:30]
