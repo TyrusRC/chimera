@@ -31,6 +31,12 @@ def tools() -> list[Tool]:
                  "path": {"type": "string", "description": "Path to the firmware image (UEFI bios.bin/OVMF/flash dump, or a router/IoT firmware .bin)."},
                  "extract_dir": {"type": "string", "description": "Directory to extract into (UEFI modules, or the unblob carve tree)."},
              }, "required": ["path"]}),
+        Tool(name="fw_scan",
+             description="Scan an extracted firmware rootfs for security issues: hardcoded credentials (passwords, API keys, private keys), shell script injection patterns (eval with variables, plaintext HTTP creds), third-party component versions with EOL/CVE alerts (OpenSSL, curl, busybox, dnsmasq, libupnp, etc.), and filesystem issues (world-writable sensitive files, empty passwords). Also checks ELF section entropy for encryption detection when given a single binary path. Returns categorized findings with severity levels. Use after fw_extract to triage an extracted firmware.",
+             inputSchema={"type": "object", "properties": {
+                 "path": {"type": "string", "description": "Path to extracted firmware rootfs directory, or path to a single ELF binary for section entropy check."},
+                 "scan_type": {"type": "string", "enum": ["all", "credentials", "shell", "components"], "description": "Type of scan to run (default: all)."},
+             }, "required": ["path"]}),
         Tool(name="pe_unpack",
              description="Automatically unpack a runtime-packed 32-bit x86 PE by emulating its unpacking stub to the original entry point (OEP) and dumping a rebuilt, statically-analysable PE — the generic counterpart to the UPX-only `upx -d` path. Handles the packers that leave only a tiny stub + a blob for static tools (ASPack, FSG, MEW, MPRESS, PEtite, PECompact, YODA, UPX, …): unipacker runs the stub under unicorn emulation (NO native execution of the sample), follows it to OEP, and reconstructs the import table. Returns the detected packer, whether OEP was reached within the timeout, and the dumped PE path (hand it to analyze/decompile). Scope: 32-bit x86 PE only — a 64-bit or non-PE input is rejected up front. Needs the `unipacker` package.",
              inputSchema={"type": "object", "properties": {
