@@ -207,6 +207,39 @@ async def dispatch(name: str, arguments: dict) -> list[TextContent] | None:
         result = extract_firmware(path, out_dir=arguments.get("extract_dir"))
         return mcpstate.json_reply(result)
 
+    # ── fw_scan ────────────────────────────────────────────────────────
+    if name == "fw_scan":
+        from chimera.exploit.firmware_scan import (
+            scan_credentials,
+            scan_shell_scripts,
+            detect_component_versions,
+            check_section_entropy,
+            scan_firmware_rootfs,
+        )
+
+        path = arguments.get("path", "")
+        if not path:
+            return mcpstate.error("path is required — point to an extracted firmware rootfs directory or ELF binary")
+        p = Path(path)
+        if not p.exists():
+            return mcpstate.error(f"path not found: {path}")
+
+        scan_type = arguments.get("scan_type", "all")
+
+        if p.is_dir():
+            if scan_type == "credentials":
+                return mcpstate.json_reply({"credentials": scan_credentials(p)})
+            elif scan_type == "shell":
+                return mcpstate.json_reply({"shell_injection": scan_shell_scripts(p)})
+            elif scan_type == "components":
+                return mcpstate.json_reply({"components": detect_component_versions(p)})
+            else:
+                return mcpstate.json_reply(scan_firmware_rootfs(p))
+        elif p.is_file():
+            return mcpstate.json_reply({"sections": check_section_entropy(p)})
+        else:
+            return mcpstate.error(f"path is not a file or directory: {path}")
+
     if name == "pe_unpack":
         from chimera.unpacking.auto_unpack import auto_unpack, unipacker_available
         path = arguments["path"]
