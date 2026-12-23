@@ -110,6 +110,88 @@ def _extract_ubifs_with_binwalk(ubifs_path: Path) -> None:
         pass
 
 
+def _detect_firmware_encryption(path: Path) -> dict | None:
+    """Detect if a firmware image is encrypted and identify the vendor format."""
+    try:
+        with open(path, "rb") as f:
+            header = f.read(256)
+    except OSError:
+        return None
+
+    import math
+    # Check entropy of first 64KB
+    try:
+        with open(path, "rb") as f:
+            block = f.read(65536)
+        freq = [0] * 256
+        for b in block:
+            freq[b] += 1
+        total = len(block)
+        entropy = -sum(f / total * math.log2(f / total) for f in freq if f > 0)
+    except Exception:
+        entropy = 0.0
+
+    # TP-Link Cloud encrypted firmware
+    if b"fw-type:Cloud" in header[:64]:
+        return {
+            "vendor": "TP-Link",
+            "format": "fw-type:Cloud",
+            "encryption": "AES (Cloud format)",
+            "entropy": round(entropy, 2),
+            "hint": "TP-Link AX-series firmware encryption. Decryption key not publicly available. "
+                    "Try older C-series/N-series models which have unencrypted SquashFS firmware.",
+        }
+
+    # Synology encrypted firmware
+    if header[:4] == b"\xbf\xad\xbe\xef":
+        return {
+            "vendor": "Synology",
+            "format": "0xBFADBEEF",
+            "encryption": "XChaCha20-Poly1305",
+            "entropy": round(entropy, 2),
+            "hint": "Synology DSM encrypted firmware. Use scemd (from syno-extract-system-patch) "
+                    "or the Synacktiv decryption tool to extract.",
+        }
+
+    # QNAP encrypted firmware (icpnas trailer)
+    try:
+        with open(path, "rb") as f:
+            f.seek(-74, 2)
+            trailer = f.read(74)
+        if trailer[:6] == b"icpnas":
+            return {
+                "vendor": "QNAP",
+                "format": "icpnas trailer",
+                "encryption": "Custom symmetric (PC1)",
+                "entropy": round(entropy, 2),
+                "hint": "QNAP firmware encrypted with key QNAPNASVERSION4. "
+                        "Use qnap_fwdec or PC1 tool to decrypt, then extract tar.gz contents.",
+            }
+    except OSError:
+        pass
+
+    # Skip common compression signatures (high entropy but not encrypted)
+    if header[:2] == b"\x1f\x8b":  # gzip
+        return None
+    if header[:4] == b"\xfd\x37\x7a\x58":  # xz
+        return None
+    if header[:3] == b"BZh":  # bzip2
+        return None
+
+    # Generic high-entropy detection
+    if entropy > 7.9 and len(block) > 1024:
+        return {
+            "vendor": "Unknown",
+            "format": "unknown",
+            "encryption": "likely encrypted (entropy {:.2f})".format(entropy),
+            "entropy": round(entropy, 2),
+            "hint": "Firmware appears encrypted or compressed with unknown format. "
+                    "Check vendor documentation or community tools for decryption.",
+        }
+
+    return None
+
+
 def extract_firmware(
     path: str, out_dir: str | None = None, *, timeout: int = 600
 ) -> dict:
@@ -183,12 +265,19 @@ def extract_firmware(
 
     if total == 0:
         msg = (proc.stderr or proc.stdout or "").strip().splitlines()
-        return {
+        encryption = _detect_firmware_encryption(src)
+        result = {
             "ok": False,
-            "error": "unblob extracted no files (not a recognised firmware/container?)",
+            "error": "unblob extracted no files",
             "extract_root": str(extract_root),
             "unblob_tail": msg[-5:],
         }
+        if encryption:
+            result["encryption"] = encryption
+            result["error"] += f" — firmware appears encrypted ({encryption['vendor']})"
+        else:
+            result["error"] += " (not a recognised firmware/container?)"
+        return result
 
     key_bins = _find_key_binaries(extract_root)
 
