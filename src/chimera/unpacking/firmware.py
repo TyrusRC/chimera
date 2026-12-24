@@ -170,6 +170,19 @@ def _detect_firmware_encryption(path: Path) -> dict | None:
     except OSError:
         pass
 
+    # D-Link SHRS encrypted firmware
+    if header[:4] == b"SHRS":
+        return {
+            "vendor": "D-Link",
+            "format": "SHRS",
+            "encryption": "AES (imgdecrypt)",
+            "entropy": round(entropy, 2),
+            "hint": "D-Link SHRS encrypted firmware. Use dlink-decrypt "
+                    "(github.com/0xricksanchez/dlink-decrypt) or extract imgdecrypt "
+                    "from an older unencrypted firmware to decrypt. Affected models "
+                    "include DIR-882, DIR-878, DIR-867, DIR-3060.",
+        }
+
     # Skip common compression signatures (high entropy but not encrypted)
     if header[:2] == b"\x1f\x8b":  # gzip
         return None

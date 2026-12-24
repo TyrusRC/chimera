@@ -39,7 +39,7 @@
 - fw_scan MCP tool registered
 
 ## Open Questions
-- Netgear/QNAP email replies pending (90-day disclosure deadline)
-- TP-Link email not yet sent — waiting for user
-- Synology firmware decryption without Docker
-- MIPS PIC xrefs still unreliable
+- Netgear/QNAP/TP-Link/D-Link email replies pending (90-day deadlines: 2027-03-23/24)
+- Synology firmware decryption without Docker — needs vendor keys
+- MIPS PIC xrefs still unreliable — fundamental r2 limitation
+- TP-Link Lua bytecode: modified 4-byte int format, needs custom decompiler
